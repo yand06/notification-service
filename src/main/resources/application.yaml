@@ -1,3 +1,10 @@
 spring:
   application:
     name: notification-service
+server:
+  port: 8084
+springdoc:
+  api-docs:
+    enabled: ${SWAGGER_ENABLED:true}
+  swagger-ui:
+    enabled: false
