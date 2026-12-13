@@ -1,10 +1,59 @@
 spring:
   application:
     name: notification-service
-server:
-  port: 8084
+  messages:
+    basename: messages-common
+    encoding: UTF-8
+  kafka:
+    bootstrap-servers: ${LAAWE_BOOTSTRAP_KFK_SERVER}
+    consumer:
+      group-id: ${LAAWE_NOTIFICATION_CONSUMER_GROUP}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+  mail:
+    host: ${MAIL_HOST:localhost}
+    port: ${MAIL_PORT:1025}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail:
+        smtp:
+          auth: false
+          starttls:
+            enable: false
+          connectiontimeout: 5000
+          timeout: 5000
+          writetimeout: 5000
+
+notification-topic:
+  consume-topic: system-notifications
+  dead-letter-topic: system-notifications-dlt
+
+notification:
+  mail:
+    enabled: ${MAIL_ENABLED:true}
+    from: ${MAIL_FROM:no-reply@purchasing.local}
+  websocket:
+    allowed-origin-patterns: ${WEBSOCKET_ALLOWED_ORIGIN_PATTERNS:http://localhost:3000,http://127.0.0.1:3000}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  tracing:
+    sampling:
+      probability: ${TRACING_PROBABILITY:1.0}
+  zipkin:
+    tracing:
+      endpoint: ${ZIPKIN_ENDPOINT:http://localhost:9411/api/v2/spans}
+
 springdoc:
   api-docs:
     enabled: ${SWAGGER_ENABLED:true}
   swagger-ui:
     enabled: false
+
+server:
+  port: 8084
