@@ -5,6 +5,7 @@ public class AppConstant {
     public static final String SERVICE_NAME = "NOTIFICATION-SERVICE";
     public static final String BASE_API_URL = "/api/v1/notification";
     public static final String HEALTH_API = "/health";
+    public static final String TICKET_API = "/tickets";
     public static final String WEBSOCKET_PATH = "/ws/notifications";
 
     public static final String CONSUME_TOPIC_PROPERTY = "notification-topic.consume-topic";

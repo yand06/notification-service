@@ -18,7 +18,6 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -37,8 +36,8 @@ class NotificationWebSocketHandlerTest {
 
     @Test
     void broadcastSendsOnlyToRecipientSessions() throws Exception {
-        WebSocketSession buyerSession = session("s-buyer", URI.create("ws://localhost/ws/notifications?username=buyer"));
-        WebSocketSession vendorSession = session("s-vendor", URI.create("ws://localhost/ws/notifications?username=vendor"));
+        WebSocketSession buyerSession = session("s-buyer", "buyer");
+        WebSocketSession vendorSession = session("s-vendor", "vendor");
         notificationWebSocketHandler.afterConnectionEstablished(buyerSession);
         notificationWebSocketHandler.afterConnectionEstablished(vendorSession);
 
@@ -51,19 +50,8 @@ class NotificationWebSocketHandlerTest {
     }
 
     @Test
-    void broadcastPrefersHandshakeAttributeUsername() throws Exception {
-        WebSocketSession session = session("s1", URI.create("ws://localhost/ws/notifications"));
-        when(session.getAttributes()).thenReturn(new HashMap<>(Map.of(NotificationWebSocketHandler.USERNAME_ATTRIBUTE, "buyer")));
-        notificationWebSocketHandler.afterConnectionEstablished(session);
-
-        notificationWebSocketHandler.broadcastNotification(notificationRequest("buyer"));
-
-        verify(session).sendMessage(any(TextMessage.class));
-    }
-
-    @Test
     void broadcastSendsNothingWithoutRegisteredSessions() throws Exception {
-        WebSocketSession session = session("s1", URI.create("ws://localhost/ws/notifications?username=buyer"));
+        WebSocketSession session = session("s1", "buyer");
         notificationWebSocketHandler.afterConnectionEstablished(session);
 
         notificationWebSocketHandler.broadcastNotification(notificationRequest("other-user"));
@@ -73,15 +61,30 @@ class NotificationWebSocketHandlerTest {
 
     @Test
     void connectionWithoutUsernameIsClosed() throws Exception {
-        WebSocketSession session = session("s1", URI.create("ws://localhost/ws/notifications"));
+        WebSocketSession session = session("s1", null);
         notificationWebSocketHandler.afterConnectionEstablished(session);
 
         verify(session).close(CloseStatus.POLICY_VIOLATION);
     }
 
     @Test
+    void usernameQueryParameterDoesNotAuthenticate() throws Exception {
+        WebSocketSession session = mock(WebSocketSession.class);
+        when(session.getId()).thenReturn("s1");
+        when(session.getUri()).thenReturn(URI.create("ws://localhost/ws/notifications?username=buyer"));
+        when(session.getAttributes()).thenReturn(new HashMap<>());
+        when(session.isOpen()).thenReturn(true);
+
+        notificationWebSocketHandler.afterConnectionEstablished(session);
+        notificationWebSocketHandler.broadcastNotification(notificationRequest("buyer"));
+
+        verify(session).close(CloseStatus.POLICY_VIOLATION);
+        verify(session, never()).sendMessage(any());
+    }
+
+    @Test
     void broadcastRemovesClosedSessions() throws Exception {
-        WebSocketSession session = session("s1", URI.create("ws://localhost/ws/notifications?username=buyer"));
+        WebSocketSession session = session("s1", "buyer");
         when(session.isOpen()).thenReturn(false);
         notificationWebSocketHandler.afterConnectionEstablished(session);
 
@@ -94,7 +97,7 @@ class NotificationWebSocketHandlerTest {
 
     @Test
     void broadcastRemovesFailingSessions() throws Exception {
-        WebSocketSession session = session("s1", URI.create("ws://localhost/ws/notifications?username=buyer"));
+        WebSocketSession session = session("s1", "buyer");
         doThrow(new IOException("BROKEN PIPE")).when(session).sendMessage(any());
         notificationWebSocketHandler.afterConnectionEstablished(session);
 
@@ -106,7 +109,7 @@ class NotificationWebSocketHandlerTest {
 
     @Test
     void afterConnectionClosedRemovesSession() throws Exception {
-        WebSocketSession session = session("s1", URI.create("ws://localhost/ws/notifications?username=buyer"));
+        WebSocketSession session = session("s1", "buyer");
         notificationWebSocketHandler.afterConnectionEstablished(session);
         notificationWebSocketHandler.afterConnectionClosed(session, CloseStatus.NORMAL);
 
@@ -117,7 +120,7 @@ class NotificationWebSocketHandlerTest {
 
     @Test
     void afterConnectionClosedRemovesDecoratedSession() throws Exception {
-        WebSocketSession session = session("s1", URI.create("ws://localhost/ws/notifications?username=buyer"));
+        WebSocketSession session = session("s1", "buyer");
         notificationWebSocketHandler.afterConnectionEstablished(session);
         notificationWebSocketHandler.afterConnectionClosed(session, CloseStatus.NORMAL);
         notificationWebSocketHandler.afterConnectionClosed(session, CloseStatus.NORMAL);
@@ -127,11 +130,15 @@ class NotificationWebSocketHandlerTest {
         verify(session, never()).sendMessage(any());
     }
 
-    private WebSocketSession session(String id, URI uri) throws IOException {
+    private WebSocketSession session(String id, String username) throws IOException {
         WebSocketSession session = mock(WebSocketSession.class);
+        Map<String, Object> attributes = new HashMap<>();
+        if (username != null) {
+            attributes.put(NotificationWebSocketHandler.USERNAME_ATTRIBUTE, username);
+        }
         when(session.getId()).thenReturn(id);
-        when(session.getUri()).thenReturn(uri);
-        when(session.getAttributes()).thenReturn(new HashMap<>());
+        when(session.getUri()).thenReturn(URI.create("ws://localhost/ws/notifications"));
+        when(session.getAttributes()).thenReturn(attributes);
         when(session.isOpen()).thenReturn(true);
         return session;
     }

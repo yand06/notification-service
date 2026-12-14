@@ -12,10 +12,9 @@ import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.handler.ConcurrentWebSocketSessionDecorator;
 import org.springframework.web.socket.handler.TextWebSocketHandler;
-import org.springframework.web.util.UriComponentsBuilder;
 
 import java.io.IOException;
-import java.net.URI;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -23,9 +22,9 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArraySet;
 
 /**
- * Per-recipient WebSocket fan-out. The handshake username is taken from the {@code username}
- * session attribute or the {@code ?username=} query parameter; real deployments must
- * authenticate the handshake, since any client can claim a username.
+ * Per-recipient WebSocket fan-out. The handshake identity is the {@code username} session
+ * attribute set by the one-time ticket authentication in {@code WebSocketConfig}; query
+ * parameters are never trusted. Sessions without an identity are closed.
  */
 @Component
 @RequiredArgsConstructor
@@ -33,7 +32,6 @@ import java.util.concurrent.CopyOnWriteArraySet;
 public class NotificationWebSocketHandler extends TextWebSocketHandler {
 
     public static final String USERNAME_ATTRIBUTE = "username";
-    private static final String USERNAME_PARAMETER = "username";
     private static final int SEND_TIME_LIMIT_MS = 5000;
     private static final int BUFFER_SIZE_LIMIT_BYTES = 512 * 1024;
 
@@ -50,19 +48,22 @@ public class NotificationWebSocketHandler extends TextWebSocketHandler {
         }
         WebSocketSession decorated = new ConcurrentWebSocketSessionDecorator(
                 session, SEND_TIME_LIMIT_MS, BUFFER_SIZE_LIMIT_BYTES);
-        sessionsByUsername.computeIfAbsent(username, key -> new CopyOnWriteArraySet<>()).add(decorated);
+        sessionsByUsername.compute(username, (key, sessions) -> {
+            Set<WebSocketSession> target = sessions != null ? sessions : new CopyOnWriteArraySet<>();
+            target.add(decorated);
+            return target;
+        });
         log.debug("WEBSOCKET CONNECTED --- {} FOR USER --- {}", session.getId(), username);
     }
 
     @Override
     public void afterConnectionClosed(WebSocketSession session, CloseStatus status) {
         String username = resolveUsername(session);
-        if (username != null && sessionsByUsername.containsKey(username)) {
-            removeSession(sessionsByUsername.get(username), session);
+        if (username != null) {
+            removeSession(username, session);
         } else {
-            sessionsByUsername.values().forEach(sessions -> removeSession(sessions, session));
+            List.copyOf(sessionsByUsername.keySet()).forEach(key -> removeSession(key, session));
         }
-        sessionsByUsername.entrySet().removeIf(entry -> entry.getValue().isEmpty());
         log.debug("WEBSOCKET DISCONNECTED --- {}", session.getId());
     }
 
@@ -87,7 +88,7 @@ public class NotificationWebSocketHandler extends TextWebSocketHandler {
         }
         for (WebSocketSession session : sessions) {
             if (!session.isOpen()) {
-                sessions.remove(session);
+                removeSession(username, session);
                 continue;
             }
             try {
@@ -95,17 +96,22 @@ public class NotificationWebSocketHandler extends TextWebSocketHandler {
             } catch (Exception e) {
                 log.warn("FAILED TO SEND WEBSOCKET MESSAGE TO SESSION --- {}. ERROR --- {}",
                         session.getId(), e.getMessage());
-                sessions.remove(session);
+                removeSession(username, session);
             }
-        }
-        if (sessions.isEmpty()) {
-            sessionsByUsername.remove(username, sessions);
         }
     }
 
-    private void removeSession(Set<WebSocketSession> sessions, WebSocketSession session) {
-        sessions.removeIf(candidate -> candidate == session
-                || Objects.equals(candidate.getId(), session.getId()));
+    /**
+     * Removes one session and drops the username entry when its set becomes empty. Both happen
+     * inside a single {@code computeIfPresent}, so a concurrent {@code compute} add cannot land in
+     * a set that is being discarded.
+     */
+    private void removeSession(String username, WebSocketSession session) {
+        sessionsByUsername.computeIfPresent(username, (key, sessions) -> {
+            sessions.removeIf(candidate -> candidate == session
+                    || Objects.equals(candidate.getId(), session.getId()));
+            return sessions.isEmpty() ? null : sessions;
+        });
     }
 
     private String resolveUsername(WebSocketSession session) {
@@ -113,14 +119,6 @@ public class NotificationWebSocketHandler extends TextWebSocketHandler {
         Object attribute = attributes != null ? attributes.get(USERNAME_ATTRIBUTE) : null;
         if (attribute instanceof String username && StringUtils.hasText(username)) {
             return username;
-        }
-        URI uri = session.getUri();
-        if (uri != null) {
-            String username = UriComponentsBuilder.fromUri(uri).build().getQueryParams()
-                    .getFirst(USERNAME_PARAMETER);
-            if (StringUtils.hasText(username)) {
-                return username;
-            }
         }
         return null;
     }

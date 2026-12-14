@@ -1,6 +1,12 @@
 spring:
   application:
     name: notification-service
+  data:
+    redis:
+      host: ${REDIS_HOST}
+      port: ${REDIS_PORT}
+      timeout: 2s
+      connect-timeout: 1s
   messages:
     basename: messages-common
     encoding: UTF-8
@@ -11,6 +17,9 @@ spring:
     producer:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
       value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+  security:
+    filter:
+      dispatcher-types: request,error,async
   mail:
     host: ${MAIL_HOST:localhost}
     port: ${MAIL_PORT:1025}
@@ -30,18 +39,23 @@ notification-topic:
   consume-topic: system-notifications
   dead-letter-topic: system-notifications-dlt
 
+gateway:
+  shared-secret: ${GATEWAY_SHARED_SECRET}
+
 notification:
   mail:
     enabled: ${MAIL_ENABLED:true}
     from: ${MAIL_FROM:no-reply@purchasing.local}
   websocket:
     allowed-origin-patterns: ${WEBSOCKET_ALLOWED_ORIGIN_PATTERNS:http://localhost:3000,http://127.0.0.1:3000}
+    allow-any-origin: ${WEBSOCKET_ALLOW_ANY_ORIGIN:false}
+    ticket-ttl-seconds: ${WEBSOCKET_TICKET_TTL_SECONDS:60}
 
 management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health,info,prometheus
   tracing:
     sampling:
       probability: ${TRACING_PROBABILITY:1.0}
