@@ -9,20 +9,26 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.redis.RedisConnectionFailureException;
 
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class NotificationConsumerServiceTest {
+
+    @Mock
+    private NotificationDedupService notificationDedupService;
 
     @Mock
     private NotificationMailService notificationMailService;
@@ -35,12 +41,13 @@ class NotificationConsumerServiceTest {
     @BeforeEach
     void setUp() {
         notificationConsumerService = new NotificationConsumerService(
-                new NotificationDedupService(), notificationMailService, notificationWebSocketHandler);
+                notificationDedupService, notificationMailService, notificationWebSocketHandler);
     }
 
     @Test
     void consumeNotificationBroadcastsAndSendsMail() {
         NotificationRequest request = notificationRequest(UUID.randomUUID());
+        when(notificationDedupService.tryMarkProcessed(request.getNotificationIdf())).thenReturn(true);
 
         notificationConsumerService.consumeNotification(request);
 
@@ -51,6 +58,7 @@ class NotificationConsumerServiceTest {
     @Test
     void consumeNotificationProcessesDuplicateIdfOnce() {
         NotificationRequest request = notificationRequest(UUID.randomUUID());
+        when(notificationDedupService.tryMarkProcessed(request.getNotificationIdf())).thenReturn(true, false);
 
         notificationConsumerService.consumeNotification(request);
         notificationConsumerService.consumeNotification(request);
@@ -62,6 +70,7 @@ class NotificationConsumerServiceTest {
     @Test
     void consumeNotificationKeepsBroadcastWhenMailFails() {
         NotificationRequest request = notificationRequest(UUID.randomUUID());
+        when(notificationDedupService.tryMarkProcessed(request.getNotificationIdf())).thenReturn(true);
         when(notificationMailService.send(any())).thenReturn(false);
 
         assertDoesNotThrow(() -> notificationConsumerService.consumeNotification(request));
@@ -73,6 +82,7 @@ class NotificationConsumerServiceTest {
     void consumeNotificationSkipsMailWithoutRecipientEmail() {
         NotificationRequest request = notificationRequest(UUID.randomUUID());
         request.setRecipientEmail(null);
+        when(notificationDedupService.tryMarkProcessed(request.getNotificationIdf())).thenReturn(true);
 
         notificationConsumerService.consumeNotification(request);
 
@@ -84,13 +94,13 @@ class NotificationConsumerServiceTest {
     void consumeNotificationIgnoresNullPayload() {
         assertDoesNotThrow(() -> notificationConsumerService.consumeNotification(null));
 
-        verify(notificationMailService, never()).send(any());
-        verify(notificationWebSocketHandler, never()).broadcastNotification(any());
+        verifyNoInteractions(notificationDedupService, notificationMailService, notificationWebSocketHandler);
     }
 
     @Test
     void consumeNotificationReleasesDedupWhenUnexpectedExceptionEscapes() {
         NotificationRequest request = notificationRequest(UUID.randomUUID());
+        when(notificationDedupService.tryMarkProcessed(request.getNotificationIdf())).thenReturn(true, true);
         doThrow(new IllegalStateException("WS DOWN"))
                 .doNothing()
                 .when(notificationWebSocketHandler).broadcastNotification(any());
@@ -98,10 +108,28 @@ class NotificationConsumerServiceTest {
         assertThrows(IllegalStateException.class,
                 () -> notificationConsumerService.consumeNotification(request));
 
+        verify(notificationDedupService).unmark(request.getNotificationIdf());
+
         notificationConsumerService.consumeNotification(request);
 
         verify(notificationWebSocketHandler, times(2)).broadcastNotification(request);
         verify(notificationMailService, times(1)).send(request);
+    }
+
+    @Test
+    void consumeNotificationPreservesOriginalErrorWhenUnmarkFails() {
+        NotificationRequest request = notificationRequest(UUID.randomUUID());
+        when(notificationDedupService.tryMarkProcessed(request.getNotificationIdf())).thenReturn(true);
+        doThrow(new IllegalStateException("WS DOWN"))
+                .when(notificationWebSocketHandler).broadcastNotification(any());
+        doThrow(new RedisConnectionFailureException("redis down"))
+                .when(notificationDedupService).unmark(request.getNotificationIdf());
+
+        IllegalStateException thrown = assertThrows(IllegalStateException.class,
+                () -> notificationConsumerService.consumeNotification(request));
+
+        assertEquals("WS DOWN", thrown.getMessage());
+        verify(notificationDedupService).unmark(request.getNotificationIdf());
     }
 
     private NotificationRequest notificationRequest(UUID idf) {

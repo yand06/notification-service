@@ -51,7 +51,12 @@ public class NotificationConsumerService {
                 log.warn("FAILED TO DELIVER NOTIFICATION MAIL FOR EVENT --- {}", notificationIdf);
             }
         } catch (Exception e) {
-            notificationDedupService.unmark(notificationIdf);
+            try {
+                notificationDedupService.unmark(notificationIdf);
+            } catch (Exception cleanupException) {
+                log.error("FAILED TO RELEASE DEDUP MARK FOR EVENT --- {}. ERROR --- {}",
+                        notificationIdf, cleanupException.getMessage());
+            }
             log.error("FAILED TO PROCESS NOTIFICATION EVENT --- {}. ERROR --- {}", notificationIdf, e.getMessage());
             throw e;
         }
