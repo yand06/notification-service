@@ -46,6 +46,8 @@ notification:
   mail:
     enabled: ${MAIL_ENABLED:true}
     from: ${MAIL_FROM:no-reply@purchasing.local}
+  dedup:
+    ttl-seconds: ${NOTIFICATION_DEDUP_TTL_SECONDS:86400}
   websocket:
     allowed-origin-patterns: ${WEBSOCKET_ALLOWED_ORIGIN_PATTERNS:http://localhost:3000,http://127.0.0.1:3000}
     allow-any-origin: ${WEBSOCKET_ALLOW_ANY_ORIGIN:false}
