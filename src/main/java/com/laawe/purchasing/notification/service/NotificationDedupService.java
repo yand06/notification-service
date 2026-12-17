@@ -1,39 +1,49 @@
 package com.laawe.purchasing.notification.service;
 
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 
-import java.util.Collections;
-import java.util.LinkedHashMap;
-import java.util.Map;
+import java.time.Duration;
 import java.util.UUID;
 
+/**
+ * Tracks processed notification ids in Redis with a TTL, so duplicate Kafka deliveries are
+ * skipped across restarts and instances. Marking uses atomic SET NX with expiry; a Redis
+ * failure propagates to the caller so the event is retried or dead-lettered, never delivered
+ * without deduplication.
+ */
 @Service
 public class NotificationDedupService {
 
-    private static final int MAX_ENTRIES = 1000;
+    public static final String DEDUP_KEY_PREFIX = "notification:dedup:";
 
-    private final Map<UUID, Boolean> seen = Collections.synchronizedMap(new LinkedHashMap<>(16, 0.75f, true) {
-        @Override
-        protected boolean removeEldestEntry(Map.Entry<UUID, Boolean> eldest) {
-            return size() > MAX_ENTRIES;
+    private final StringRedisTemplate redisTemplate;
+    private final Duration dedupTtl;
+
+    public NotificationDedupService(
+            StringRedisTemplate redisTemplate,
+            @Value("${notification.dedup.ttl-seconds:86400}") long dedupTtlSeconds) {
+        if (dedupTtlSeconds <= 0) {
+            throw new IllegalArgumentException("notification.dedup.ttl-seconds must be positive");
         }
-    });
+        this.redisTemplate = redisTemplate;
+        this.dedupTtl = Duration.ofSeconds(dedupTtlSeconds);
+    }
 
     public boolean tryMarkProcessed(UUID notificationIdf) {
         if (notificationIdf == null) {
             return true;
         }
-        synchronized (seen) {
-            return seen.putIfAbsent(notificationIdf, Boolean.TRUE) == null;
-        }
+        Boolean marked = redisTemplate.opsForValue()
+                .setIfAbsent(DEDUP_KEY_PREFIX + notificationIdf, "1", dedupTtl);
+        return Boolean.TRUE.equals(marked);
     }
 
     public void unmark(UUID notificationIdf) {
         if (notificationIdf == null) {
             return;
         }
-        synchronized (seen) {
-            seen.remove(notificationIdf);
-        }
+        redisTemplate.delete(DEDUP_KEY_PREFIX + notificationIdf);
     }
 }
