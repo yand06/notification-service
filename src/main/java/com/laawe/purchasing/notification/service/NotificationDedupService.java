@@ -11,7 +11,8 @@ import java.util.UUID;
  * Tracks processed notification ids in Redis with a TTL, so duplicate Kafka deliveries are
  * skipped across restarts and instances. Marking uses atomic SET NX with expiry; a Redis
  * failure propagates to the caller so the event is retried or dead-lettered, never delivered
- * without deduplication.
+ * without deduplication. If releasing a mark fails after a processing error, the event may be
+ * skipped until the TTL expires.
  */
 @Service
 public class NotificationDedupService {

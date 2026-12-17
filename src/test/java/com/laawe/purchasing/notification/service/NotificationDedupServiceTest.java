@@ -15,6 +15,7 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -23,7 +24,7 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class NotificationDedupServiceTest {
 
-    private static final long TTL_SECONDS = 86400L;
+    private static final long TTL_SECONDS = 30L;
 
     @Mock
     private StringRedisTemplate redisTemplate;
@@ -49,7 +50,7 @@ class NotificationDedupServiceTest {
         assertTrue(dedupService.tryMarkProcessed(idf));
 
         verify(redisTemplate.opsForValue())
-                .setIfAbsent(NotificationDedupService.DEDUP_KEY_PREFIX + idf, "1", Duration.ofSeconds(TTL_SECONDS));
+                .setIfAbsent("notification:dedup:" + idf, "1", Duration.ofSeconds(TTL_SECONDS));
     }
 
     @Test
@@ -91,9 +92,17 @@ class NotificationDedupServiceTest {
     void redisFailureEscapesTryMarkProcessed() {
         UUID idf = UUID.randomUUID();
         when(redisTemplate.opsForValue()).thenReturn(valueOperations);
-        when(valueOperations.setIfAbsent(anyString(), anyString(), org.mockito.ArgumentMatchers.any(Duration.class)))
+        when(valueOperations.setIfAbsent(anyString(), anyString(), any(Duration.class)))
                 .thenThrow(new RedisConnectionFailureException("redis down"));
 
         assertThrows(RedisConnectionFailureException.class, () -> dedupService.tryMarkProcessed(idf));
+    }
+
+    @Test
+    void unmarkFailureEscapesWhenRedisFails() {
+        UUID idf = UUID.randomUUID();
+        when(redisTemplate.delete(anyString())).thenThrow(new RedisConnectionFailureException("redis down"));
+
+        assertThrows(RedisConnectionFailureException.class, () -> dedupService.unmark(idf));
     }
 }
