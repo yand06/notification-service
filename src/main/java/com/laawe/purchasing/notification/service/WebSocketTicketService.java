@@ -1,5 +1,6 @@
 package com.laawe.purchasing.notification.service;
 
+import com.laawe.purchasing.common.constant.WebSocketTicketConstants;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
@@ -21,8 +22,6 @@ import java.util.Optional;
  */
 @Service
 public class WebSocketTicketService {
-
-    public static final String TICKET_KEY_PREFIX = "notification:ws:ticket:";
 
     static final int TICKET_BYTES = 32;
     private static final int MAX_ISSUE_ATTEMPTS = 3;
@@ -49,7 +48,7 @@ public class WebSocketTicketService {
         for (int attempt = 0; attempt < MAX_ISSUE_ATTEMPTS; attempt++) {
             String ticket = generateTicket();
             Boolean stored = redisTemplate.opsForValue()
-                    .setIfAbsent(TICKET_KEY_PREFIX + ticket, username, ticketTtl);
+                    .setIfAbsent(WebSocketTicketConstants.TICKET_KEY_PREFIX + ticket, username, ticketTtl);
             if (Boolean.TRUE.equals(stored)) {
                 return new IssuedTicket(ticket, ticketTtl.toSeconds());
             }
@@ -61,7 +60,7 @@ public class WebSocketTicketService {
         if (!StringUtils.hasText(ticket)) {
             return Optional.empty();
         }
-        String username = redisTemplate.opsForValue().getAndDelete(TICKET_KEY_PREFIX + ticket);
+        String username = redisTemplate.opsForValue().getAndDelete(WebSocketTicketConstants.TICKET_KEY_PREFIX + ticket);
         return Optional.ofNullable(username).filter(StringUtils::hasText);
     }
 

@@ -29,7 +29,7 @@
 	<properties>
 		<java.version>21</java.version>
 		<springdoc.version>2.10.1</springdoc.version>
-		<common.version>1.0.2</common.version>
+		<common.version>1.0.3</common.version>
 	</properties>
 	<repositories>
 		<repository>

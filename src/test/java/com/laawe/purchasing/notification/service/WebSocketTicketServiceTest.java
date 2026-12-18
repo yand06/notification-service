@@ -1,5 +1,6 @@
 package com.laawe.purchasing.notification.service;
 
+import com.laawe.purchasing.common.constant.WebSocketTicketConstants;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -56,7 +57,7 @@ class WebSocketTicketServiceTest {
         ArgumentCaptor<String> keyCaptor = ArgumentCaptor.forClass(String.class);
         verify(valueOperations).setIfAbsent(keyCaptor.capture(), eq("user-1"), eq(TTL));
         assertThat(keyCaptor.getValue())
-                .isEqualTo(WebSocketTicketService.TICKET_KEY_PREFIX + issued.ticket());
+                .isEqualTo(WebSocketTicketConstants.TICKET_KEY_PREFIX + issued.ticket());
     }
 
     @Test
@@ -80,7 +81,7 @@ class WebSocketTicketServiceTest {
 
     @Test
     void consumeTicketReturnsUsernameOnceForValidTicket() {
-        String key = WebSocketTicketService.TICKET_KEY_PREFIX + "valid-ticket";
+        String key = WebSocketTicketConstants.TICKET_KEY_PREFIX + "valid-ticket";
         when(redisTemplate.opsForValue()).thenReturn(valueOperations);
         when(valueOperations.getAndDelete(key)).thenReturn("user-1", (String) null);
 
@@ -91,7 +92,7 @@ class WebSocketTicketServiceTest {
     @Test
     void consumeTicketRejectsExpiredTicket() {
         when(redisTemplate.opsForValue()).thenReturn(valueOperations);
-        when(valueOperations.getAndDelete(WebSocketTicketService.TICKET_KEY_PREFIX + "expired"))
+        when(valueOperations.getAndDelete(WebSocketTicketConstants.TICKET_KEY_PREFIX + "expired"))
                 .thenReturn(null);
 
         assertThat(webSocketTicketService.consumeTicket("expired")).isEmpty();
@@ -103,5 +104,24 @@ class WebSocketTicketServiceTest {
         assertThat(webSocketTicketService.consumeTicket("  ")).isEmpty();
 
         verify(redisTemplate, never()).opsForValue();
+    }
+
+    @Test
+    void issuedAndConsumedKeysUseSharedTicketKeyPrefix() {
+        assertThat(WebSocketTicketConstants.TICKET_KEY_PREFIX).isEqualTo("notification:ws:ticket:");
+
+        when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+        when(valueOperations.setIfAbsent(anyString(), eq("user-1"), eq(TTL))).thenReturn(true);
+
+        WebSocketTicketService.IssuedTicket issued = webSocketTicketService.issueTicket("user-1");
+
+        ArgumentCaptor<String> keyCaptor = ArgumentCaptor.forClass(String.class);
+        verify(valueOperations).setIfAbsent(keyCaptor.capture(), eq("user-1"), eq(TTL));
+        assertThat(keyCaptor.getValue())
+                .isEqualTo(WebSocketTicketConstants.TICKET_KEY_PREFIX + issued.ticket());
+
+        when(valueOperations.getAndDelete(WebSocketTicketConstants.TICKET_KEY_PREFIX + issued.ticket()))
+                .thenReturn("user-1");
+        assertThat(webSocketTicketService.consumeTicket(issued.ticket())).contains("user-1");
     }
 }
