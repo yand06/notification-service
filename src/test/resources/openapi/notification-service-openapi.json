@@ -1,0 +1,293 @@
+{
+  "openapi" : "3.1.0",
+  "info" : {
+    "title" : "Notification Service API",
+    "description" : "Notification delivery API (email and WebSocket) for the purchasing system.",
+    "version" : "v1"
+  },
+  "servers" : [ {
+    "url" : "http://localhost",
+    "description" : "Generated server url"
+  } ],
+  "security" : [ {
+    "bearerAuth" : [ ]
+  } ],
+  "tags" : [ {
+    "name" : "Notification Dead Letter Queue",
+    "description" : "Inspect and replay system-notifications-dlt records"
+  }, {
+    "name" : "Notification Tickets",
+    "description" : "One-time WebSocket handshake tickets"
+  }, {
+    "name" : "Notifications",
+    "description" : "Notification service endpoints"
+  } ],
+  "paths" : {
+    "/api/v1/notification/tickets" : {
+      "post" : {
+        "tags" : [ "Notification Tickets" ],
+        "summary" : "Issue a one-time WebSocket ticket",
+        "description" : "Return a single-use ticket for the authenticated user. Use it as the 'ticket' query parameter of the /ws/notifications handshake.",
+        "operationId" : "issueTicket",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/GenericApiResponseTicketResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/notification/dlq/replay" : {
+      "post" : {
+        "tags" : [ "Notification Dead Letter Queue" ],
+        "summary" : "Replay one dead-letter record",
+        "description" : "Republish the record at partition/offset to the main notification topic, preserving key, value and non-kafka_dlt headers.",
+        "operationId" : "replay",
+        "parameters" : [ {
+          "name" : "partition",
+          "in" : "query",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "name" : "offset",
+          "in" : "query",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/GenericApiResponseDlqReplayView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/notification/health" : {
+      "get" : {
+        "tags" : [ "Notifications" ],
+        "summary" : "Health check",
+        "description" : "Return the notification service status.",
+        "operationId" : "health",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/GenericApiResponseMapStringString"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/notification/dlq" : {
+      "get" : {
+        "tags" : [ "Notification Dead Letter Queue" ],
+        "summary" : "Inspect dead-letter records",
+        "description" : "Return up to 100 oldest dead-letter records with parse status, notificationIdf and the kafka_dlt exception message.",
+        "operationId" : "inspect",
+        "parameters" : [ {
+          "name" : "limit",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 20
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/GenericApiResponseListDlqRecordView"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components" : {
+    "schemas" : {
+      "GenericApiResponseTicketResponse" : {
+        "type" : "object",
+        "properties" : {
+          "status" : {
+            "type" : "string"
+          },
+          "code" : {
+            "type" : "string"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/TicketResponse"
+          }
+        }
+      },
+      "TicketResponse" : {
+        "type" : "object",
+        "properties" : {
+          "ticket" : {
+            "type" : "string"
+          },
+          "expiresInSeconds" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "DlqReplayView" : {
+        "type" : "object",
+        "properties" : {
+          "dltPartition" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "dltOffset" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "mainPartition" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "mainOffset" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "notificationIdf" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }
+      },
+      "GenericApiResponseDlqReplayView" : {
+        "type" : "object",
+        "properties" : {
+          "status" : {
+            "type" : "string"
+          },
+          "code" : {
+            "type" : "string"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "data" : {
+            "$ref" : "#/components/schemas/DlqReplayView"
+          }
+        }
+      },
+      "GenericApiResponseMapStringString" : {
+        "type" : "object",
+        "properties" : {
+          "status" : {
+            "type" : "string"
+          },
+          "code" : {
+            "type" : "string"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "data" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "string"
+            }
+          }
+        }
+      },
+      "DlqRecordView" : {
+        "type" : "object",
+        "properties" : {
+          "partition" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "offset" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "key" : {
+            "type" : "string"
+          },
+          "timestamp" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "payload" : {
+            "type" : "string"
+          },
+          "parseable" : {
+            "type" : "boolean"
+          },
+          "notificationIdf" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "exceptionMessage" : {
+            "type" : "string"
+          },
+          "originalTopic" : {
+            "type" : "string"
+          }
+        }
+      },
+      "GenericApiResponseListDlqRecordView" : {
+        "type" : "object",
+        "properties" : {
+          "status" : {
+            "type" : "string"
+          },
+          "code" : {
+            "type" : "string"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "data" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/DlqRecordView"
+            }
+          }
+        }
+      }
+    },
+    "securitySchemes" : {
+      "bearerAuth" : {
+        "type" : "http",
+        "name" : "bearerAuth",
+        "scheme" : "bearer",
+        "bearerFormat" : "JWT"
+      }
+    }
+  }
+}
