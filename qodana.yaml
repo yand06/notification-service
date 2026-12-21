@@ -36,13 +36,12 @@ projectJDK: "21" #(Applied in CI/CD pipeline)
 # severityThresholds - configures maximum thresholds for different problem severities
 # testCoverageThresholds - configures minimum code coverage on a whole project and newly added code
 # Code Coverage is available in Ultimate and Ultimate Plus plans
-#failureConditions:
-#  severityThresholds:
-#    any: 15
-#    critical: 5
-#  testCoverageThresholds:
-#    fresh: 70
-#    total: 50
+# Gate is deliberately loose until the first scan records the baseline; tighten later.
+failureConditions:
+  severityThresholds:
+    any: 500
+    critical: 20
+    high: 100
   
 #Qodana supports other languages, for example, Python, JavaScript, TypeScript, Go, C#, PHP
 #For all supported languages see https://www.jetbrains.com/help/qodana/linters.html
