@@ -1,7 +1,7 @@
 package com.laawe.purchasing.notification.service.kafka;
 
 import com.laawe.purchasing.notification.service.NotificationMailService;
-import com.laawe.purchasing.notification.websocket.NotificationWebSocketHandler;
+import com.laawe.purchasing.notification.websocket.NotificationWebSocketBroadcaster;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.clients.producer.RecordMetadata;
 import org.junit.jupiter.api.BeforeEach;
@@ -58,7 +58,7 @@ class DlqReplayDedupTest {
     private StringRedisTemplate redisTemplate;
 
     @MockitoBean
-    private NotificationWebSocketHandler notificationWebSocketHandler;
+    private NotificationWebSocketBroadcaster notificationWebSocketBroadcaster;
 
     @MockitoBean
     private NotificationMailService notificationMailService;
@@ -96,13 +96,13 @@ class DlqReplayDedupTest {
                 .get(10, TimeUnit.SECONDS).getRecordMetadata();
 
         dlqReplayService.replay(0, seeded.offset());
-        verify(notificationWebSocketHandler, timeout(15000).times(1))
+        verify(notificationWebSocketBroadcaster, timeout(15000).times(1))
                 .broadcastNotification(any());
 
         dlqReplayService.replay(0, seeded.offset());
         verify(valueOperations, timeout(15000).times(2))
-                .setIfAbsent("notification:dedup:" + idf, "1", Duration.ofSeconds(86400));
-        verify(notificationWebSocketHandler, after(2000).times(1))
+                .setIfAbsent("notification:dedup:" + idf + ":ws", "1", Duration.ofSeconds(86400));
+        verify(notificationWebSocketBroadcaster, after(2000).times(1))
                 .broadcastNotification(any());
         verify(notificationMailService, never()).send(any());
     }

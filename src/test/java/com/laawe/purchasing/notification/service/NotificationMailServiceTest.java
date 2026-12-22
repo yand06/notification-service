@@ -18,6 +18,7 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
@@ -65,11 +66,22 @@ class NotificationMailServiceTest {
     }
 
     @Test
-    void sendReturnsFalseWhenMailFails() {
+    void sendThrowsWhenMailFails() {
         ReflectionTestUtils.setField(notificationMailService, "enabled", true);
         doThrow(new MailSendException("SMTP DOWN")).when(javaMailSender).send(any(SimpleMailMessage.class));
 
-        assertFalse(notificationMailService.send(notificationRequest()));
+        assertThrows(MailSendException.class, () -> notificationMailService.send(notificationRequest()));
+    }
+
+    @Test
+    void sendSkipsWithoutRecipientEmail() {
+        ReflectionTestUtils.setField(notificationMailService, "enabled", true);
+        NotificationRequest request = notificationRequest();
+        request.setRecipientEmail(null);
+
+        assertFalse(notificationMailService.send(request));
+
+        verifyNoInteractions(javaMailSender);
     }
 
     private NotificationRequest notificationRequest() {

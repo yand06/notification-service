@@ -22,9 +22,14 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArraySet;
 
 /**
- * Per-recipient WebSocket fan-out. The handshake identity is the {@code username} session
- * attribute set by the one-time ticket authentication in {@code WebSocketConfig}; query
- * parameters are never trusted. Sessions without an identity are closed.
+ * Per-recipient WebSocket sessions on this instance. The handshake identity is the
+ * {@code username} session attribute set by the one-time ticket authentication in
+ * {@code WebSocketConfig}; query parameters are never trusted. Sessions without an identity
+ * are closed.
+ *
+ * <p>This class only knows the sessions connected to the current JVM. Cross-instance fan-out
+ * is done by {@link NotificationWebSocketBroadcaster}, which publishes to Redis and calls
+ * {@link #deliverToLocalSessions(NotificationRequest)} on every instance, the origin included.</p>
  */
 @Component
 @RequiredArgsConstructor
@@ -67,7 +72,12 @@ public class NotificationWebSocketHandler extends TextWebSocketHandler {
         log.debug("WEBSOCKET DISCONNECTED --- {}", session.getId());
     }
 
-    public void broadcastNotification(NotificationRequest request) {
+    /**
+     * Sends the notification to the recipient's sessions registered on this instance only.
+     * Closed and failing sessions are removed. Send failures are logged, never thrown, so one
+     * broken session cannot fail the Kafka event or the fan-out to other sessions.
+     */
+    public void deliverToLocalSessions(NotificationRequest request) {
         String username = request.getRecipientUsername();
         if (!StringUtils.hasText(username)) {
             log.debug("NO RECIPIENT USERNAME FOR NOTIFICATION EVENT --- {}", request.getNotificationIdf());

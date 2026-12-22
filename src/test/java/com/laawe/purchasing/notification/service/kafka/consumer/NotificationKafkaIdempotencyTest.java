@@ -2,7 +2,7 @@ package com.laawe.purchasing.notification.service.kafka.consumer;
 
 import com.laawe.purchasing.common.dto.NotificationRequest;
 import com.laawe.purchasing.notification.service.NotificationMailService;
-import com.laawe.purchasing.notification.websocket.NotificationWebSocketHandler;
+import com.laawe.purchasing.notification.websocket.NotificationWebSocketBroadcaster;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -50,7 +50,7 @@ class NotificationKafkaIdempotencyTest {
     private StringRedisTemplate redisTemplate;
 
     @MockitoBean
-    private NotificationWebSocketHandler notificationWebSocketHandler;
+    private NotificationWebSocketBroadcaster notificationWebSocketBroadcaster;
 
     @MockitoBean
     private NotificationMailService notificationMailService;
@@ -89,8 +89,10 @@ class NotificationKafkaIdempotencyTest {
         kafkaTemplate.flush();
 
         verify(valueOperations, timeout(15000).times(2)).setIfAbsent(
-                "notification:dedup:" + idf, "1", Duration.ofSeconds(86400));
-        verify(notificationWebSocketHandler, times(1)).broadcastNotification(any());
+                "notification:dedup:" + idf + ":ws", "1", Duration.ofSeconds(86400));
+        verify(valueOperations, timeout(15000).times(2)).setIfAbsent(
+                "notification:dedup:" + idf + ":mail", "1", Duration.ofSeconds(86400));
+        verify(notificationWebSocketBroadcaster, times(1)).broadcastNotification(any());
         verify(notificationMailService, times(1)).send(any());
     }
 }

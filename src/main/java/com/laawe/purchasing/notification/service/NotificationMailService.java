@@ -23,8 +23,9 @@ public class NotificationMailService {
     private String from;
 
     /**
-     * Sends the notification mail. Returns {@code false} when the send failed or was skipped;
-     * mail failures are never retried, so the caller only logs them.
+     * Sends the notification mail. Returns {@code false} when there was nothing to send (mail
+     * disabled or no recipient); a delivery failure propagates as a runtime exception so the
+     * Kafka listener can release the mail dedup mark and retry the event or dead-letter it.
      */
     public boolean send(NotificationRequest request) {
         if (!enabled) {
@@ -42,13 +43,7 @@ public class NotificationMailService {
         mail.setSubject(request.getSubject());
         mail.setText(buildText(request));
 
-        try {
-            mailSender.send(mail);
-        } catch (Exception e) {
-            log.error("FAILED TO SEND NOTIFICATION MAIL FOR EVENT --- {}. ERROR --- {}",
-                    request.getNotificationIdf(), e.getMessage());
-            return false;
-        }
+        mailSender.send(mail);
         log.debug("NOTIFICATION MAIL SENT FOR EVENT --- {}", request.getNotificationIdf());
         return true;
     }

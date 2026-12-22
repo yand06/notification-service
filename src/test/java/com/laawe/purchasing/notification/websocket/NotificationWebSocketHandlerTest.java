@@ -41,7 +41,7 @@ class NotificationWebSocketHandlerTest {
         notificationWebSocketHandler.afterConnectionEstablished(buyerSession);
         notificationWebSocketHandler.afterConnectionEstablished(vendorSession);
 
-        notificationWebSocketHandler.broadcastNotification(notificationRequest("buyer"));
+        notificationWebSocketHandler.deliverToLocalSessions(notificationRequest("buyer"));
 
         ArgumentCaptor<TextMessage> captor = ArgumentCaptor.forClass(TextMessage.class);
         verify(buyerSession).sendMessage(captor.capture());
@@ -54,7 +54,7 @@ class NotificationWebSocketHandlerTest {
         WebSocketSession session = session("s1", "buyer");
         notificationWebSocketHandler.afterConnectionEstablished(session);
 
-        notificationWebSocketHandler.broadcastNotification(notificationRequest("other-user"));
+        notificationWebSocketHandler.deliverToLocalSessions(notificationRequest("other-user"));
 
         verify(session, never()).sendMessage(any());
     }
@@ -76,7 +76,7 @@ class NotificationWebSocketHandlerTest {
         when(session.isOpen()).thenReturn(true);
 
         notificationWebSocketHandler.afterConnectionEstablished(session);
-        notificationWebSocketHandler.broadcastNotification(notificationRequest("buyer"));
+        notificationWebSocketHandler.deliverToLocalSessions(notificationRequest("buyer"));
 
         verify(session).close(CloseStatus.POLICY_VIOLATION);
         verify(session, never()).sendMessage(any());
@@ -88,8 +88,8 @@ class NotificationWebSocketHandlerTest {
         when(session.isOpen()).thenReturn(false);
         notificationWebSocketHandler.afterConnectionEstablished(session);
 
-        notificationWebSocketHandler.broadcastNotification(notificationRequest("buyer"));
-        notificationWebSocketHandler.broadcastNotification(notificationRequest("buyer"));
+        notificationWebSocketHandler.deliverToLocalSessions(notificationRequest("buyer"));
+        notificationWebSocketHandler.deliverToLocalSessions(notificationRequest("buyer"));
 
         verify(session, never()).sendMessage(any());
         verify(session, times(1)).isOpen();
@@ -101,8 +101,8 @@ class NotificationWebSocketHandlerTest {
         doThrow(new IOException("BROKEN PIPE")).when(session).sendMessage(any());
         notificationWebSocketHandler.afterConnectionEstablished(session);
 
-        notificationWebSocketHandler.broadcastNotification(notificationRequest("buyer"));
-        notificationWebSocketHandler.broadcastNotification(notificationRequest("buyer"));
+        notificationWebSocketHandler.deliverToLocalSessions(notificationRequest("buyer"));
+        notificationWebSocketHandler.deliverToLocalSessions(notificationRequest("buyer"));
 
         verify(session, times(1)).sendMessage(any());
     }
@@ -113,7 +113,7 @@ class NotificationWebSocketHandlerTest {
         notificationWebSocketHandler.afterConnectionEstablished(session);
         notificationWebSocketHandler.afterConnectionClosed(session, CloseStatus.NORMAL);
 
-        notificationWebSocketHandler.broadcastNotification(notificationRequest("buyer"));
+        notificationWebSocketHandler.deliverToLocalSessions(notificationRequest("buyer"));
 
         verify(session, never()).sendMessage(any());
     }
@@ -125,7 +125,7 @@ class NotificationWebSocketHandlerTest {
         notificationWebSocketHandler.afterConnectionClosed(session, CloseStatus.NORMAL);
         notificationWebSocketHandler.afterConnectionClosed(session, CloseStatus.NORMAL);
 
-        notificationWebSocketHandler.broadcastNotification(notificationRequest("buyer"));
+        notificationWebSocketHandler.deliverToLocalSessions(notificationRequest("buyer"));
 
         verify(session, never()).sendMessage(any());
     }

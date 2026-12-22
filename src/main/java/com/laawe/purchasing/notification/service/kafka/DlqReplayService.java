@@ -38,8 +38,8 @@ import java.util.concurrent.TimeoutException;
 /**
  * Operator tooling for the dead-letter topic: read records without touching the real consumer
  * group, and republish a single record to the main topic with the {@code kafka_dlt-*} headers
- * stripped. Replay is guarded by {@code notificationIdf} presence so the downstream dedup mark
- * can drop the duplicate delivery.
+ * stripped. Replay is guarded by {@code notificationIdf} presence so the downstream per-channel
+ * dedup marks can drop the duplicate delivery.
  */
 @Service
 @RequiredArgsConstructor

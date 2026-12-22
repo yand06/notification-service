@@ -16,6 +16,8 @@ gateway:
 notification:
   mail:
     enabled: false
+  websocket:
+    redis-listener-enabled: false
 management:
   tracing:
     sampling:

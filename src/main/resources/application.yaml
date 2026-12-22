@@ -52,6 +52,10 @@ notification:
     allowed-origin-patterns: ${WEBSOCKET_ALLOWED_ORIGIN_PATTERNS:http://localhost:3000,http://127.0.0.1:3000}
     allow-any-origin: ${WEBSOCKET_ALLOW_ANY_ORIGIN:false}
     ticket-ttl-seconds: ${WEBSOCKET_TICKET_TTL_SECONDS:60}
+    broadcast-channel: ${WEBSOCKET_BROADCAST_CHANNEL:notification:ws:broadcast}
+    instance-id: ${WEBSOCKET_INSTANCE_ID:}
+    max-message-bytes: ${WEBSOCKET_MAX_MESSAGE_BYTES:262144}
+    redis-listener-enabled: ${WEBSOCKET_REDIS_LISTENER_ENABLED:true}
 
 management:
   endpoints:

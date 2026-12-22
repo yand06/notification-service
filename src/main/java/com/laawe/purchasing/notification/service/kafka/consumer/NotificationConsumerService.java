@@ -2,8 +2,9 @@ package com.laawe.purchasing.notification.service.kafka.consumer;
 
 import com.laawe.purchasing.common.dto.NotificationRequest;
 import com.laawe.purchasing.notification.service.NotificationDedupService;
+import com.laawe.purchasing.notification.service.NotificationDedupService.Channel;
 import com.laawe.purchasing.notification.service.NotificationMailService;
-import com.laawe.purchasing.notification.websocket.NotificationWebSocketHandler;
+import com.laawe.purchasing.notification.websocket.NotificationWebSocketBroadcaster;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.kafka.annotation.KafkaListener;
@@ -19,12 +20,14 @@ public class NotificationConsumerService {
 
     private final NotificationDedupService notificationDedupService;
     private final NotificationMailService notificationMailService;
-    private final NotificationWebSocketHandler notificationWebSocketHandler;
+    private final NotificationWebSocketBroadcaster notificationWebSocketBroadcaster;
 
     /**
-     * Broadcast runs first (in-memory, cheap) and mail last, with dedup marked before both and
-     * released only when an unexpected exception escapes, so a retry re-runs both. Mail can no
-     * longer duplicate on retry because nothing after it can throw; a lost mail is accepted.
+     * Each channel is deduplicated separately and marked before its side effect, so a retry never
+     * repeats a channel that already succeeded. Mail is the only channel that gets unmarked: a
+     * failed send releases its mark and rethrows so Kafka retries the event (or dead-letters it),
+     * while the WebSocket broadcast that already ran is not repeated. The WebSocket broadcast is
+     * best effort (Redis fan-out errors fall back to local delivery) and never fails the event.
      */
     @KafkaListener(
             topics = "${notification-topic.consume-topic}",
@@ -39,26 +42,36 @@ public class NotificationConsumerService {
                 request.getNotificationType(), request.getServiceName());
 
         UUID notificationIdf = request.getNotificationIdf();
-        if (!notificationDedupService.tryMarkProcessed(notificationIdf)) {
-            log.debug("SKIPPING DUPLICATE NOTIFICATION EVENT --- {}", notificationIdf);
-            return;
+
+        if (notificationDedupService.tryMarkProcessed(notificationIdf, Channel.WS)) {
+            notificationWebSocketBroadcaster.broadcastNotification(request);
+        } else {
+            log.debug("SKIPPING DUPLICATE WEBSOCKET DELIVERY FOR EVENT --- {}", notificationIdf);
         }
 
+        if (!StringUtils.hasText(request.getRecipientEmail())) {
+            return;
+        }
+        if (!notificationDedupService.tryMarkProcessed(notificationIdf, Channel.MAIL)) {
+            log.debug("SKIPPING DUPLICATE MAIL DELIVERY FOR EVENT --- {}", notificationIdf);
+            return;
+        }
         try {
-            notificationWebSocketHandler.broadcastNotification(request);
-            if (StringUtils.hasText(request.getRecipientEmail())
-                    && !notificationMailService.send(request)) {
-                log.warn("FAILED TO DELIVER NOTIFICATION MAIL FOR EVENT --- {}", notificationIdf);
-            }
-        } catch (Exception e) {
-            try {
-                notificationDedupService.unmark(notificationIdf);
-            } catch (Exception cleanupException) {
-                log.error("FAILED TO RELEASE DEDUP MARK FOR EVENT --- {}. ERROR --- {}",
-                        notificationIdf, cleanupException.getMessage());
-            }
-            log.error("FAILED TO PROCESS NOTIFICATION EVENT --- {}. ERROR --- {}", notificationIdf, e.getMessage());
+            notificationMailService.send(request);
+        } catch (RuntimeException e) {
+            unmarkMail(notificationIdf);
+            log.error("FAILED TO DELIVER NOTIFICATION MAIL FOR EVENT --- {}. ERROR --- {}",
+                    notificationIdf, e.getMessage());
             throw e;
+        }
+    }
+
+    private void unmarkMail(UUID notificationIdf) {
+        try {
+            notificationDedupService.unmark(notificationIdf, Channel.MAIL);
+        } catch (Exception cleanupException) {
+            log.error("FAILED TO RELEASE MAIL DEDUP MARK FOR EVENT --- {}. ERROR --- {}",
+                    notificationIdf, cleanupException.getMessage());
         }
     }
 }
